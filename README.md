@@ -61,12 +61,12 @@ To update, run `brew upgrade wonderg/tap/kubemask`. For a manual installation, d
 
 ### Shell completions
 
-Load completions for the current shell session:
+This command is available in [builds from source](#build-from-source) after v0.6.1. Run the command for your shell to load completions for the current session.
 
 ```sh
 # Bash
 source <(kubemask completion bash)
-# Zsh
+# Zsh (run autoload -Uz compinit && compinit first if needed)
 source <(kubemask completion zsh)
 # Fish
 kubemask completion fish | source
