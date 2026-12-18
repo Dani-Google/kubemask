@@ -41,6 +41,11 @@ func Prepare(name, model string, example kubemask.Example) (Request, error) {
 
 // Prepare wraps the exact previewed prompt for an API or CLI.
 func (p Prompt) Prepare(name, model string) (Request, error) {
+	switch name {
+	case "codex", "claude", "openai", "anthropic", "gemini", "ollama":
+	default:
+		return Request{}, errors.New("unknown provider: use demo, codex, claude, openai, anthropic, gemini or ollama")
+	}
 	local := name == "codex" || name == "claude"
 	if (!local || model != "") && !modelID.MatchString(model) {
 		return Request{}, errors.New("supply a model ID with --model (letters, digits, dot, colon, dash or underscore)")
@@ -68,8 +73,6 @@ func (p Prompt) Prepare(name, model string) (Request, error) {
 		r.endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"
 		r.credential = "GEMINI_API_KEY"
 		payload = map[string]any{"contents": []any{map[string]any{"role": "user", "parts": []any{map[string]string{"text": text}}}}}
-	default:
-		return Request{}, errors.New("unknown provider: use demo, codex, claude, openai, anthropic, gemini or ollama")
 	}
 	body, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
