@@ -41,12 +41,14 @@ func Prepare(name, model string, example kubemask.Example) (Request, error) {
 
 // Prepare wraps the exact previewed prompt for an API or CLI.
 func (p Prompt) Prepare(name, model string) (Request, error) {
+	var local bool
 	switch name {
-	case "codex", "claude", "openai", "anthropic", "gemini", "ollama":
+	case "codex", "claude":
+		local = true
+	case "openai", "anthropic", "gemini", "deepseek", "ollama":
 	default:
-		return Request{}, errors.New("unknown provider: use demo, codex, claude, openai, anthropic, gemini or ollama")
+		return Request{}, errors.New("unknown provider: use demo, codex, claude, openai, anthropic, gemini, deepseek or ollama")
 	}
-	local := name == "codex" || name == "claude"
 	if (!local || model != "") && !modelID.MatchString(model) {
 		return Request{}, errors.New("supply a model ID with --model (letters, digits, dot, colon, dash or underscore)")
 	}
@@ -69,6 +71,10 @@ func (p Prompt) Prepare(name, model string) (Request, error) {
 	case "ollama":
 		r.endpoint = "http://127.0.0.1:11434/api/chat"
 		payload = map[string]any{"model": model, "stream": false, "messages": messages, "options": map[string]int{"num_predict": 1024}}
+	case "deepseek":
+		r.endpoint = "https://api.deepseek.com/chat/completions"
+		r.credential = "DEEPSEEK_API_KEY"
+		payload = map[string]any{"model": model, "messages": messages, "stream": false, "max_tokens": 2048, "thinking": map[string]string{"type": "disabled"}}
 	case "gemini":
 		r.endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"
 		r.credential = "GEMINI_API_KEY"
@@ -114,7 +120,7 @@ func (r Request) SendWithUsage(ctx context.Context, getenv func(string) string, 
 			return "", fmt.Errorf("set %s to use this provider", r.credential)
 		}
 		switch r.name {
-		case "openai":
+		case "openai", "deepseek":
 			req.Header.Set("Authorization", "Bearer "+key)
 		case "anthropic":
 			req.Header.Set("x-api-key", key)
@@ -156,6 +162,10 @@ type block struct {
 }
 
 type reply struct {
+	Status            string
+	IncompleteDetails struct {
+		Reason string
+	} `json:"incomplete_details"`
 	Output []struct {
 		Type    string
 		Content []block
@@ -163,7 +173,11 @@ type reply struct {
 	Content    []block
 	Candidates []struct{ Content struct{ Parts []block } }
 	Message    struct{ Content string }
-	Error      json.RawMessage
+	Choices    []struct {
+		FinishReason string `json:"finish_reason"`
+		Message      struct{ Content string }
+	}
+	Error json.RawMessage
 }
 
 func parse(name string, data []byte) (string, error) {
@@ -181,6 +195,9 @@ func parse(name string, data []byte) (string, error) {
 	}
 	switch name {
 	case "openai":
+		if response.Status == "incomplete" {
+			return "", incompleteOpenAIError(response.IncompleteDetails.Reason)
+		}
 		for _, item := range response.Output {
 			if item.Type == "message" {
 				appendText(item.Content, "output_text")
@@ -190,6 +207,15 @@ func parse(name string, data []byte) (string, error) {
 		appendText(response.Content, "text")
 	case "ollama":
 		lines = append(lines, response.Message.Content)
+	case "deepseek":
+		// Only message content is the answer. Any reasoning_content the
+		// provider still returns is discarded, never shown or echoed.
+		if len(response.Choices) > 0 {
+			if response.Choices[0].FinishReason == "length" {
+				return "", errors.New("provider returned an incomplete response: output token limit reached")
+			}
+			lines = append(lines, response.Choices[0].Message.Content)
+		}
 	case "gemini":
 		if len(response.Candidates) > 0 {
 			appendText(response.Candidates[0].Content.Parts, "")
@@ -238,6 +264,13 @@ func statusError(name, credential string, status int) error {
 		return fmt.Errorf("provider returned HTTP %d", status)
 	}
 	return fmt.Errorf("provider returned HTTP %d: %s", status, hint)
+}
+
+func incompleteOpenAIError(reason string) error {
+	if reason == "max_output_tokens" {
+		return errors.New("provider returned an incomplete response: output token limit reached")
+	}
+	return errors.New("provider returned an incomplete response")
 }
 
 // ReadReply accepts bounded, untrusted browser text and strips terminal controls.

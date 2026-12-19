@@ -40,7 +40,17 @@ func (u Usage) String() string {
 
 func counters(name string, data []byte) Usage {
 	var r struct {
-		Usage         Usage
+		Usage struct {
+			Usage
+			PromptTokens     *int64 `json:"prompt_tokens"`
+			CompletionTokens *int64 `json:"completion_tokens"`
+			InputDetails     *struct {
+				Cached *int64 `json:"cached_tokens"`
+			} `json:"input_tokens_details"`
+			OutputDetails *struct {
+				Reasoning *int64 `json:"reasoning_tokens"`
+			} `json:"output_tokens_details"`
+		}
 		UsageMetadata struct{ PromptTokenCount, CandidatesTokenCount, TotalTokenCount, ThoughtsTokenCount, CachedContentTokenCount *int64 }
 		Prompt        *int64 `json:"prompt_eval_count"`
 		Eval          *int64 `json:"eval_count"`
@@ -49,13 +59,30 @@ func counters(name string, data []byte) Usage {
 		return Usage{}
 	}
 	switch name {
+	case "deepseek":
+		// DeepSeek names its counters prompt/completion/total. Map them
+		// explicitly and keep any missing count unavailable.
+		return Usage{Input: r.Usage.PromptTokens, Output: r.Usage.CompletionTokens, Total: r.Usage.Total}
 	case "ollama":
 		return Usage{Input: r.Prompt, Output: r.Eval}
 	case "gemini":
 		v := r.UsageMetadata
 		return Usage{Input: v.PromptTokenCount, Output: v.CandidatesTokenCount, Total: v.TotalTokenCount, Thoughts: v.ThoughtsTokenCount, Cached: v.CachedContentTokenCount}
 	default:
-		return r.Usage
+		u := r.Usage.Usage
+		// The OpenAI Responses API nests cache and reasoning counts in
+		// detail objects instead of the flat fields other parsers use.
+		// They are already included in the reported total, so only fill
+		// the missing counters and never adjust the total.
+		if name == "openai" {
+			if u.Cached == nil && r.Usage.InputDetails != nil {
+				u.Cached = r.Usage.InputDetails.Cached
+			}
+			if u.Thoughts == nil && r.Usage.OutputDetails != nil {
+				u.Thoughts = r.Usage.OutputDetails.Reasoning
+			}
+		}
+		return u
 	}
 }
 

@@ -6,6 +6,8 @@
 
 ### Added
 
+- Send the fictional comparison to DeepSeek with `ask --provider deepseek --model deepseek-flash`, previewing the exact request before `--send` reads `DEEPSEEK_API_KEY`. Thinking is disabled, any reasoning content is discarded, and a reply cut off by the output limit fails instead of printing partial text. [#60](https://github.com/wonderg/kubemask/issues/60)
+- [Try the offline kubectl plugin](docs/kubectl-plugin.md) with the existing binary and compare file and stdin output. [#116](https://github.com/wonderg/kubemask/issues/116)
 - Run `kubemask <command> --help` for `ask`, `chat`, `decode`, `inspect` or `reproduce` to try an offline example with `examples/input.yaml`. [#31](https://github.com/wonderg/kubemask/issues/31)
 - Run `kubemask version` to see the source revision and whether the checkout had local changes at build time, when the build includes this information. [#103](https://github.com/wonderg/kubemask/issues/103)
 - Load shell completions for Bash, Zsh, Fish or PowerShell with `kubemask completion <shell>`. [#27](https://github.com/wonderg/kubemask/issues/27)
@@ -17,11 +19,16 @@
 ### Changed
 
 - `ask --send` adds fixed hints for provider HTTP errors (`400`, `401`, `403`, `404`, `408`, `413`, `429` and `5xx`) without echoing response data or credentials. [#98](https://github.com/wonderg/kubemask/issues/98)
+- `inspect --diagnose` reports missing and unverified named target ports. [#114](https://github.com/wonderg/kubemask/issues/114)
 
 ### Fixed
 
 - `ask` now reports an unknown `--provider` before asking for a model ID. [#108](https://github.com/wonderg/kubemask/issues/108)
+- `chat --session --out` now checks that the prompt output directory exists before creating the session file. [#110](https://github.com/wonderg/kubemask/issues/110)
+- `ask --send` now fails with a fixed error instead of printing partial text when OpenAI returns an incomplete response, and notes the output token limit when `max_output_tokens` is reported. [#112](https://github.com/wonderg/kubemask/issues/112)
+- `--usage` now includes the cached and reasoning token counts that the OpenAI Responses API reports in its nested usage details, without adding them to the reported total. [#111](https://github.com/wonderg/kubemask/issues/111)
 - When `chat --session` reads a manifest from stdin, it reminds you on stderr to save the exact input privately for `decode`. [#99](https://github.com/wonderg/kubemask/issues/99)
+- `inspect` on supplied objects with no Pods from the Service namespace now says so and suggests including all Pods in that namespace, instead of only suggesting a label comparison. [#115](https://github.com/wonderg/kubemask/issues/115)
 
 ## [v0.6.1](https://github.com/wonderg/kubemask/releases/tag/v0.6.1) — 2026-12-17
 
